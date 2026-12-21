@@ -223,8 +223,9 @@ export function RollinSite({ site }: { site: Site }) {
       return;
     }
 
-    if (audio.src !== track.audioUrl) {
-      audio.src = track.audioUrl;
+    const source = new URL(track.audioUrl, document.baseURI).href;
+    if (audio.src !== source) {
+      audio.src = source;
       audio.load();
     }
 
@@ -236,7 +237,7 @@ export function RollinSite({ site }: { site: Site }) {
     window.setTimeout(() => {
       const currentAudio = audioRef.current;
       if (playAttemptRef.current !== attempt || currentAudio !== audio) return;
-      if (currentAudio.src !== track.audioUrl || !currentAudio.paused || currentAudio.readyState < 2) return;
+      if (currentAudio.src !== source || !currentAudio.paused || currentAudio.readyState < 2) return;
       setPlayerStatus('paused');
       setPlayerMessage('Ready - tap play');
     }, 1400);
@@ -382,7 +383,11 @@ export function RollinSite({ site }: { site: Site }) {
                   ) : (
                     // Plain img preserves the remote artwork's natural aspect ratio.
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img className="production-media" src={track.coverImageUrl} alt="" loading={index < 3 ? 'eager' : 'lazy'} />
+                    <img className="production-media" src={track.coverImageUrl || '/brand/rollindd-logo.jpg'}
+                      onError={event => {
+                        const img = event.currentTarget;
+                        if (img.getAttribute('src') !== '/brand/rollindd-logo.jpg') img.src = '/brand/rollindd-logo.jpg';
+                      }} alt="" loading={index < 3 ? 'eager' : 'lazy'} />
                   )}
                   <button
                     className="thumb-play-surface"
@@ -507,7 +512,9 @@ export function RollinSite({ site }: { site: Site }) {
               playsInline
             />
           ) : (
-            <div className="words-still-bg" style={{ backgroundImage: `url(${infoTrack.coverImageUrl})` }} />
+            <div className="words-still-bg" style={{ backgroundImage: infoTrack.coverImageUrl
+              ? `url("${infoTrack.coverImageUrl}"), url("/brand/rollindd-logo.jpg")`
+              : 'url("/brand/rollindd-logo.jpg")' }} />
           )}
           <div className="words-shade" />
           <div className="words-panel">

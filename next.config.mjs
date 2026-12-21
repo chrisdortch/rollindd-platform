@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  outputFileTracingIncludes: {
+    '/api/download-track': ['./public/audio/*.mp3'],
+    '/api/download-all': ['./public/audio/*.mp3']
+  },
   images: {
     remotePatterns: [
       { protocol: 'https', hostname: '**.suno.com' },

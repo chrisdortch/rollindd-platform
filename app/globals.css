@@ -815,3 +815,16 @@ button:disabled { opacity: .55; cursor: not-allowed; }
     height: 14px;
   }
 }
+
+@media (max-width: 720px) {
+  .music-shell .nav-pills, .music-shell .library-heading, .music-shell .thumb-actions { flex-wrap: wrap; }
+  .music-shell .production-grid.is-grid { grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr)); }
+  .music-shell :is(button, a, input) { min-width: 44px; min-height: 44px; }
+  .music-shell .production-grid.is-grid .icon-button { width: 44px; height: 44px; }
+  .music-shell :is(button, a, input, .kicker, .thumb-status, .production-caption strong,
+    .production-caption span, .production-caption em, .now-playing-dock span, .now-playing-dock p) {
+    font-size: max(16px, 1rem);
+  }
+  .music-shell .production-grid.is-grid .production-caption strong { font-size: 16px; }
+  .music-shell .nav-pills :is(a, button) { font-size: 16px; }
+}

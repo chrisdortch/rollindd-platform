@@ -1,3 +1,4 @@
+import { trackSource } from '@/lib/track-source';
 import { NextRequest, NextResponse } from 'next/server';
 import { createStoredZip, safeFilename, trackFilename, zipReadme } from '@/lib/downloads';
 import { getSiteBySlug } from '@/lib/sites';
@@ -18,7 +19,7 @@ export async function GET(request: NextRequest) {
 
   const files: Array<{ name: string; data: Buffer }> = [];
   for (const track of tracks) {
-    const response = await fetch(track.mp3Url!);
+    const response = await trackSource(track.mp3Url!);
     if (!response.ok) continue;
     files.push({
       name: trackFilename(track, files.length + 1),

@@ -1,3 +1,4 @@
+import { trackSource } from '@/lib/track-source';
 import { NextRequest, NextResponse } from 'next/server';
 import { trackFilename } from '@/lib/downloads';
 import { getSiteBySlug } from '@/lib/sites';
@@ -15,7 +16,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'MP3 is not available for this track.' }, { status: 404 });
   }
 
-  const response = await fetch(track.mp3Url);
+  const response = await trackSource(track.mp3Url);
   if (!response.ok || !response.body) {
     return NextResponse.json({ error: `Could not fetch MP3 source (${response.status}).` }, { status: 502 });
   }
