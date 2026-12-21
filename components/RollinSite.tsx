@@ -7,6 +7,17 @@ import { BrandLockup } from '@/components/BrandLockup';
 import type { Site, Track } from '@/lib/types';
 import { searchLyrics } from '@/lib/search';
 
+const fallbackArt = '/brand/rollindd-eye.svg';
+
+function showFallback(img: HTMLImageElement) {
+  if (img.getAttribute('src') !== fallbackArt) img.src = fallbackArt;
+}
+
+// A cached 404 may have fired before React attached the error handler.
+function checkInitialCover(img: HTMLImageElement | null) {
+  if (img?.complete && img.naturalWidth === 0) showFallback(img);
+}
+
 type ViewMode = 'showcase' | 'grid';
 type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 type DownloadStatus =
@@ -223,8 +234,9 @@ export function RollinSite({ site }: { site: Site }) {
       return;
     }
 
-    if (audio.src !== track.audioUrl) {
-      audio.src = track.audioUrl;
+    const source = new URL(track.audioUrl, document.baseURI).href;
+    if (audio.src !== source) {
+      audio.src = source;
       audio.load();
     }
 
@@ -236,7 +248,7 @@ export function RollinSite({ site }: { site: Site }) {
     window.setTimeout(() => {
       const currentAudio = audioRef.current;
       if (playAttemptRef.current !== attempt || currentAudio !== audio) return;
-      if (currentAudio.src !== track.audioUrl || !currentAudio.paused || currentAudio.readyState < 2) return;
+      if (currentAudio.src !== source || !currentAudio.paused || currentAudio.readyState < 2) return;
       setPlayerStatus('paused');
       setPlayerMessage('Ready - tap play');
     }, 1400);
@@ -382,7 +394,14 @@ export function RollinSite({ site }: { site: Site }) {
                   ) : (
                     // Plain img preserves the remote artwork's natural aspect ratio.
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img className="production-media" src={track.coverImageUrl} alt="" loading={index < 3 ? 'eager' : 'lazy'} />
+                    <img
+                      className="production-media"
+                      ref={checkInitialCover}
+                      src={track.coverImageUrl || fallbackArt}
+                      onError={event => showFallback(event.currentTarget)}
+                      alt=""
+                      loading={index < 3 ? 'eager' : 'lazy'}
+                    />
                   )}
                   <button
                     className="thumb-play-surface"
@@ -437,7 +456,6 @@ export function RollinSite({ site }: { site: Site }) {
         <div className="player-control-row">
           <audio
             ref={audioRef}
-            src={selectedTrack?.audioUrl}
             controls
             preload="metadata"
             onEnded={() => {
@@ -507,7 +525,9 @@ export function RollinSite({ site }: { site: Site }) {
               playsInline
             />
           ) : (
-            <div className="words-still-bg" style={{ backgroundImage: `url(${infoTrack.coverImageUrl})` }} />
+            <div className="words-still-bg" style={{ backgroundImage: infoTrack.coverImageUrl
+              ? `url("${infoTrack.coverImageUrl}"), url("/brand/rollindd-eye.svg")`
+              : 'url("/brand/rollindd-eye.svg")' }} />
           )}
           <div className="words-shade" />
           <div className="words-panel">

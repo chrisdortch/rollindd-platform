@@ -1,18 +1,38 @@
 import { headers } from 'next/headers';
-import { sampleSite, sites } from './sample-data';
+import { sampleSite, sampleTracks, sites } from './sample-data';
 import { getSiteByHostFromDatabase, getSiteBySlugFromDatabase, isDatabaseConfigured } from './persistence';
+
+import type { Site } from './types';
+
+function withAlbumAudio(site: Site): Site {
+  if (site.slug !== sampleSite.slug) return site;
+  return {
+    ...site,
+    tracks: site.tracks.map(track => {
+      if (!sampleTracks.some(t => t.id === track.id)) return track;
+      const audio = `/audio/${track.id}.mp3`;
+      const oldVideo = `https://cdn1.suno.ai/${track.id}.mp4`;
+      return {
+        ...track,
+        audioUrl: audio,
+        mp3Url: audio,
+        videoUrl: track.videoUrl === oldVideo ? undefined : track.videoUrl
+      };
+    })
+  };
+}
 
 export async function getSiteBySlug(slug: string) {
   if (isDatabaseConfigured()) {
     try {
       const dbSite = await getSiteBySlugFromDatabase(slug);
-      if (dbSite) return dbSite;
+      if (dbSite) return withAlbumAudio(dbSite);
     } catch (error) {
       console.warn('RollinDD database site lookup failed; using demo fallback.', error);
     }
   }
 
-  return sites.find((site) => site.slug === slug) || sampleSite;
+  return withAlbumAudio(sites.find((site) => site.slug === slug) || sampleSite);
 }
 
 export async function getSiteForCurrentHost() {
@@ -21,12 +41,12 @@ export async function getSiteForCurrentHost() {
   if (host && isDatabaseConfigured()) {
     try {
       const dbSite = await getSiteByHostFromDatabase(host);
-      if (dbSite) return dbSite;
+      if (dbSite) return withAlbumAudio(dbSite);
     } catch (error) {
       console.warn('RollinDD database host lookup failed; using demo fallback.', error);
     }
   }
 
   const match = sites.find((site) => site.primaryDomain === host || site.fallbackSubdomain === host || site.slug === host.split('.')[0]);
-  return match || sampleSite;
+  return withAlbumAudio(match || sampleSite);
 }
