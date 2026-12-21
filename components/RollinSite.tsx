@@ -7,6 +7,17 @@ import { BrandLockup } from '@/components/BrandLockup';
 import type { Site, Track } from '@/lib/types';
 import { searchLyrics } from '@/lib/search';
 
+const fallbackArt = '/brand/rollindd-eye.svg';
+
+function showFallback(img: HTMLImageElement) {
+  if (img.getAttribute('src') !== fallbackArt) img.src = fallbackArt;
+}
+
+// A cached 404 may have fired before React attached the error handler.
+function checkInitialCover(img: HTMLImageElement | null) {
+  if (img?.complete && img.naturalWidth === 0) showFallback(img);
+}
+
 type ViewMode = 'showcase' | 'grid';
 type PlayerStatus = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 type DownloadStatus =
@@ -383,11 +394,14 @@ export function RollinSite({ site }: { site: Site }) {
                   ) : (
                     // Plain img preserves the remote artwork's natural aspect ratio.
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img className="production-media" src={track.coverImageUrl || '/brand/rollindd-logo.jpg'}
-                      onError={event => {
-                        const img = event.currentTarget;
-                        if (img.getAttribute('src') !== '/brand/rollindd-logo.jpg') img.src = '/brand/rollindd-logo.jpg';
-                      }} alt="" loading={index < 3 ? 'eager' : 'lazy'} />
+                    <img
+                      className="production-media"
+                      ref={checkInitialCover}
+                      src={track.coverImageUrl || fallbackArt}
+                      onError={event => showFallback(event.currentTarget)}
+                      alt=""
+                      loading={index < 3 ? 'eager' : 'lazy'}
+                    />
                   )}
                   <button
                     className="thumb-play-surface"
@@ -513,8 +527,8 @@ export function RollinSite({ site }: { site: Site }) {
             />
           ) : (
             <div className="words-still-bg" style={{ backgroundImage: infoTrack.coverImageUrl
-              ? `url("${infoTrack.coverImageUrl}"), url("/brand/rollindd-logo.jpg")`
-              : 'url("/brand/rollindd-logo.jpg")' }} />
+              ? `url("${infoTrack.coverImageUrl}"), url("/brand/rollindd-eye.svg")`
+              : 'url("/brand/rollindd-eye.svg")' }} />
           )}
           <div className="words-shade" />
           <div className="words-panel">

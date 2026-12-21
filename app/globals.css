@@ -220,6 +220,9 @@ h3 { font-size: 18px; line-height: 1.18; }
   object-fit: contain;
   background: #050608;
 }
+img.production-media {
+  background: #050608 url('/brand/rollindd-eye.svg') center / contain no-repeat;
+}
 .production-grid.is-showcase .production-thumb.has-video .production-media {
   aspect-ratio: 9 / 16;
   height: auto;
@@ -783,7 +786,7 @@ button:disabled { opacity: .55; cursor: not-allowed; }
   .nav-pills .pill,
   .nav-pills .admin-chip,
   .nav-pills .download-button {
-    min-height: 40px;
+    min-height: 44px;
     padding-inline: 8px;
     font-size: 13px;
   }
@@ -826,5 +829,5 @@ button:disabled { opacity: .55; cursor: not-allowed; }
     font-size: max(16px, 1rem);
   }
   .music-shell .production-grid.is-grid .production-caption strong { font-size: 16px; }
-  .music-shell .nav-pills :is(a, button) { font-size: 16px; }
+  .music-shell .nav-pills :is(a, button) { min-height: 44px; font-size: 16px; }
 }
