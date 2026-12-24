@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { sampleSite, sampleTracks, sites } from './sample-data';
+import { isPublicFileUrl } from './song-list';
 import { getSiteByHostFromDatabase, getSiteBySlugFromDatabase, isDatabaseConfigured } from './persistence';
 
 import type { Site } from './types';
@@ -11,11 +12,12 @@ function withAlbumAudio(site: Site): Site {
     tracks: site.tracks.map(track => {
       if (!sampleTracks.some(t => t.id === track.id)) return track;
       const audio = `/audio/${track.id}.mp3`;
+      const ownCopy = Boolean(track.mp3Url && isPublicFileUrl(track.mp3Url));
       const oldVideo = `https://cdn1.suno.ai/${track.id}.mp4`;
       return {
         ...track,
-        audioUrl: audio,
-        mp3Url: audio,
+        audioUrl: ownCopy ? track.mp3Url : audio,
+        mp3Url: ownCopy ? track.mp3Url : audio,
         videoUrl: track.videoUrl === oldVideo ? undefined : track.videoUrl
       };
     })

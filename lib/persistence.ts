@@ -259,7 +259,8 @@ export async function getSiteByHostFromDatabase(host: string) {
   return toSite(site, await getTracksForSite(site.id));
 }
 
-export async function saveSiteWithTracks(site: Site) {
+/** Saves the songs given. Songs left out stay in the database; only removedIds are deleted. */
+export async function saveSiteWithTracks(site: Site, removedIds: string[] = []) {
   const siteResult = await sql<SiteRow>`
     insert into sites (
       slug,
@@ -296,14 +297,13 @@ export async function saveSiteWithTracks(site: Site) {
   `;
 
   const savedSite = siteResult.rows[0];
-  const sourceTrackIds = site.tracks.map((track) => track.id).filter(Boolean);
 
   for (const track of site.tracks) {
     const existing = await sql<{ id: string }>`
       select id
       from tracks
       where site_id = ${savedSite.id}
-        and source_track_id = ${track.id}
+        and (source_track_id = ${track.id} or (source_track_id is null and id::text = ${track.id}))
       limit 1
     `;
 
@@ -369,18 +369,11 @@ export async function saveSiteWithTracks(site: Site) {
     }
   }
 
-  if (sourceTrackIds.length) {
+  if (removedIds.length) {
     await sql.query(
-      `delete from tracks
-       where site_id = $1
-         and (source_track_id is null or source_track_id <> all($2::text[]))`,
-      [savedSite.id, sourceTrackIds]
+      'delete from tracks where site_id = $1 and coalesce(source_track_id, id::text) = any($2::text[])',
+      [savedSite.id, removedIds]
     );
-  } else {
-    await sql`
-      delete from tracks
-      where site_id = ${savedSite.id}
-    `;
   }
 
   return toSite(savedSite, await getTracksForSite(savedSite.id));

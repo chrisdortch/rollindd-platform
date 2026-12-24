@@ -9,7 +9,7 @@ This starter includes:
 - Full-screen cinematic player with lyrics overlay.
 - Per-site lyric search with exact-match mode.
 - Admin Central Command screen.
-- Song list: the admin pastes songs in; songs are added or updated, never removed. Suno pages are not read.
+- Song list: the admin pastes songs in; songs are added or updated, and removed only on a `Remove: yes` line. Suno pages are not read.
 - Theme generation heuristics from lyric corpus.
 - Optional Neon/Vercel Postgres persistence for sites, tracks, domains, commands, and generated themes.
 - Admin write-action protection with `ROLLINDD_ADMIN_SECRET`.

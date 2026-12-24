@@ -1,6 +1,6 @@
 import type { CentralCommandResult, Site } from './types';
 import { sampleSite } from './sample-data';
-import { mergeSongs, parseSongList, withoutSongs } from './song-list';
+import { isSunoHost, mergeSongs, parseSongList, withoutSongs } from './song-list';
 import { analyzeLyrics, generateThemeFromLyrics } from './theme';
 import { getSiteBySlugFromDatabase, isDatabaseConfigured, recordCommandRun, saveSiteWithTracks } from './persistence';
 
@@ -62,6 +62,15 @@ export function parseCentralCommand(text: string) {
   };
 }
 
+function isSunoPage(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.port && !url.username && isSunoHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
 export async function runCentralCommand(raw: string): Promise<CentralCommandResult> {
   const parsed = parseCentralCommand(raw);
   const values = parsed.values as Record<string, string>;
@@ -72,18 +81,24 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
   const domain = values.domain || '';
   const siteTitle = values.site_name || values.site || sampleSite.title;
   const slug = slugify(siteTitle || domain || sampleSite.slug);
-  const { songs, problems } = /^\s*song\s*:/im.test(raw) ? parseSongList(raw) : { songs: [], problems: [] };
+  const { songs, problems } = /^\s*song\s*:/im.test(raw) ? parseSongList(raw, { allowHeader: true }) : { songs: [], problems: [] };
   let existing: Site | undefined;
   if (databaseConfigured) {
     try {
       existing = await getSiteBySlugFromDatabase(slug);
     } catch {
       // Saving without the current songs would drop them, so stop here.
-      problems.push("The saved songs couldn't be read just now. Try again in a minute.");
+      problems.push("The saved songs couldn't be read. Press Recheck: if it says schema pending, press Apply Schema, then try again.");
     }
   }
   const base = existing || (slug === sampleSite.slug ? sampleSite : undefined);
-  const { tracks, added, updated } = mergeSongs(base?.tracks || [], songs);
+  const merged = mergeSongs(base?.tracks || [], songs);
+  const { tracks } = merged;
+  problems.push(...merged.problems);
+  if (playlistUrl && !isSunoPage(playlistUrl)) problems.push('The Suno playlist line needs a link that starts with https://suno.com/.');
+  if (existing && !songs.length && !themePrompt && !domain && (!playlistUrl || playlistUrl === existing.sunoPlaylistUrl) && siteTitle === existing.title) {
+    problems.push('This command changes nothing. Add songs, a Theme line, a Domain line or a new Suno playlist link.');
+  }
 
   if (problems.length || !tracks.length) {
     return {
@@ -96,7 +111,8 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
     };
   }
 
-  const theme = generateThemeFromLyrics(tracks, themePrompt);
+  // The site's look stays as it is unless the command asks for a theme.
+  const theme = existing && !themePrompt ? existing.theme : generateThemeFromLyrics(tracks, themePrompt);
   const analysis = analyzeLyrics(tracks, themePrompt);
 
   const site: Site = {
@@ -110,14 +126,14 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
     primaryDomain: domain || existing?.primaryDomain,
     fallbackSubdomain: existing?.fallbackSubdomain || `${slug}.rollindd.com`,
     theme,
-    tagline: theme.hero.subheadline,
+    tagline: existing && !themePrompt ? existing.tagline : theme.hero.subheadline,
     tracks
   };
 
   const completed = [
     'Parsed Central Command.',
-    `${added} songs added, ${updated} updated, none removed.`,
-    'Generated theme from lyric corpus and theme prompt.',
+    ...merged.summary,
+    existing && !themePrompt ? 'Kept the current theme.' : 'Replaced the theme, from the words and the Theme line.',
     `Built lyric search input from ${tracks.length} tracks.`,
     `Prepared site configuration in ${site.status} mode.`,
     'Confirmed artist names are hidden by default.'
@@ -143,7 +159,7 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
 
   if (databaseConfigured) {
     try {
-      resultSite = await saveSiteWithTracks(site);
+      resultSite = await saveSiteWithTracks(site, merged.removedIds);
       persistence = 'database';
       status = 'completed';
       completed.push('Saved site and track records to Postgres.');

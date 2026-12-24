@@ -19,13 +19,13 @@ test('reads every field, and words can hold colons and blank lines', () => {
 });
 
 test('says what is wrong instead of saving part of it', () => {
-  for (const bad of ['', 'Song:', 'Song: X\nLink: https://suno.com/playlist/1', `Song: X\nLink: https://suno.com.evil.com/song/${B}`, 'Song: X\nLength: 97', 'Song: X\nstray line']) {
+  for (const bad of ['', 'Song:', 'Song: X\nLink: https://suno.com/playlist/1', `Song: X\nLink: https://suno.com.evil.com/song/${B}`, 'Song: X\nLength: 97', 'Song: X\nstray line', 'Title: X\nSong: Y', 'Song: X\nWords:\nla\nMP3: https://a.com/x.mp3', 'Song: X\nWords:\nla\n2. Song: Y', 'Song: X\nSong: x', `Song: X\nLink: https://suno.com/song/${B}\nSong: Y\nLink: https://suno.com/song/${B}`, 'Song: X\nRemove: maybe']) {
     assert.ok(parseSongList(bad).problems.length, bad);
   }
 });
 
 test('refuses Suno audio, private addresses and non-https MP3 links', () => {
-  for (const url of ['https://cdn1.suno.ai/a.mp3', 'https://suno.com/a.mp3', 'http://x.com/a.mp3', 'https://127.0.0.1/a.mp3', 'https://localhost/a.mp3', 'https://db.internal/a.mp3', 'https://[::1]/a.mp3', 'https://u:p@x.com/a.mp3', 'javascript:alert(1)']) {
+  for (const url of ['https://cdn1.suno.ai/a.mp3', 'https://suno.com/a.mp3', 'http://x.com/a.mp3', 'https://127.0.0.1/a.mp3', 'https://localhost/a.mp3', 'https://db.internal/a.mp3', 'https://localhost./a.mp3', 'https://cdn1.suno.ai./a.mp3', 'https://drive.google.com/file/d/1/view', 'https://www.dropbox.com/a.mp3?dl=0', 'https://[::1]/a.mp3', 'https://u:p@x.com/a.mp3', 'javascript:alert(1)']) {
     const { songs, problems } = parseSongList(`Song: X\nMP3: ${url}`);
     assert.equal(problems.length, 1, url);
     assert.equal(songs[0].mp3Url, undefined);
@@ -35,8 +35,9 @@ test('refuses Suno audio, private addresses and non-https MP3 links', () => {
 test('adds new songs, updates matches and removes nothing', () => {
   const { songs } = parseSongList(`Song: Renamed\nLink: https://suno.com/song/${A}\nSong: TWO\nWords: hi\nSong: Sample\nLink: https://suno.com/song/${B}`);
   const before = structuredClone(current);
-  const { tracks, added, updated } = mergeSongs(current, songs);
+  const { tracks, added, updated, summary } = mergeSongs(current, songs);
   assert.deepEqual([added, updated, tracks.length], [1, 2, 3]);
+  assert.match(summary.join(), /I\. The Essence.* is now called .*Renamed/);
   assert.deepEqual(current, before);
   assert.equal(tracks[0].title, 'Renamed');
   assert.equal(tracks[0].audioUrl, '/audio/a.mp3');
@@ -60,4 +61,18 @@ test('saving the same list twice changes nothing more', () => {
 
 test('a command keeps its own fields apart from the songs under it', () => {
   assert.equal(withoutSongs('ROLLINDD UPDATE\nTheme: gold\nSong: X\nWords:\nDomain: evil.com'), 'ROLLINDD UPDATE\nTheme: gold');
+});
+
+test('removes only what is marked, and only under its own title', () => {
+  const gone = mergeSongs(current, parseSongList('Song: Two\nRemove: yes').songs);
+  assert.deepEqual([gone.removedIds, gone.tracks.map((t) => t.id), gone.problems], [['two'], [A], []]);
+  const wrong = mergeSongs(current, parseSongList(`Song: Other\nLink: https://suno.com/song/${A}\nRemove: yes`).songs);
+  assert.deepEqual([wrong.removedIds, wrong.tracks.length, wrong.problems.length], [[], 2, 1]);
+});
+
+test('curly quotes and a link added later do not make a second copy', () => {
+  let tracks = mergeSongs([], parseSongList("Song: Don't Stop").songs).tracks;
+  tracks = mergeSongs(tracks, parseSongList(`Song: Don\u2019t Stop\nLink: https://suno.com/song/${B}`).songs).tracks;
+  tracks = mergeSongs(tracks, parseSongList(`Song: New name\nLink: https://suno.com/song/${B}`).songs).tracks;
+  assert.deepEqual(tracks.map((t) => t.title), ['New name']);
 });

@@ -32,7 +32,7 @@ Central Command currently performs these safe actions:
 
 ## Song list
 
-Songs come from a list the admin pastes (`lib/song-list.ts`, `POST /api/song-list`). The app does not read Suno pages: Suno's terms don't allow bots or scraping, and songs may only be copied through its own download button. Suno links are stored as links. MP3 links must be https and may not be Suno addresses.
+Songs come from a list the admin pastes (`lib/song-list.ts`, `POST /api/song-list`). The app does not read Suno pages: Suno's terms don't allow bots or scraping, and songs may only be copied through its own download button. Suno links are stored as links. MP3 links must be https, end in `.mp3` and may not be Suno addresses.
 
 ```
 Song: Its title
@@ -43,7 +43,7 @@ Words:
 The words, on as many lines as needed
 ```
 
-A song matches a saved one by its Suno id, then by title. Matches are updated, others added, and nothing is removed.
+A song matches a saved one by its Suno link, then by title. Matches are updated and others added. A song is removed only when it has a `Remove: yes` line. Words go last.
 
 ## Theme generation
 

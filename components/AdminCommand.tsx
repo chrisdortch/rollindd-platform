@@ -10,8 +10,6 @@ const defaultCommand = `ROLLINDD LAUNCH
 
 Site name: RollinDD
 Suno playlist: ${defaultPlaylistUrl}
-Domain: rollindd-platform.vercel.app
-Theme instruction: fearlessness, love, wisdom, patience, collaboration, competition, luminous cinematic resilience
 Artist names: hide
 Words search: enabled
 Quoted line search: enabled
@@ -263,6 +261,9 @@ export function AdminCommand() {
       setResult(json);
       setRawResult(JSON.stringify(json, null, 2));
       await refreshStatus();
+    } catch {
+      setResult({ status: 'failed', nextSteps: ["The site didn't answer. Check your connection and press Save songs again."] });
+      setRawResult('');
     } finally {
       setLoading(false);
     }
@@ -367,7 +368,7 @@ export function AdminCommand() {
             <button className="gold-button" onClick={saveSongs} disabled={loading || !songList.trim() || !canUseAdminActions}>{loading ? 'Saving...' : 'Save songs'}</button>
           </div>
           <textarea id="song-list" rows={9} value={songList} onChange={(event) => setSongList(event.target.value)} placeholder={songListExample} />
-          <p className="helper">Only the Song line is required. Songs already on the site are updated, new ones are added, and none are removed. Suno doesn&apos;t allow apps to read its pages, so download the song there and link to your own copy of the MP3.</p>
+          <p className="helper">Only the Song line is required, and the words go last. Songs already on the site are updated and new ones are added. To take one off, write its Song line with &quot;Remove: yes&quot; under it. Suno doesn&apos;t allow apps to read its pages, so download the song there and link to your own copy of the MP3.</p>
         </section>
         <section className="command-panel">
           <div className="kicker">Settings</div>
@@ -403,7 +404,7 @@ export function AdminCommand() {
       <section className="command-panel">
         <div className="section-row" style={{ marginTop: 0 }}><h2>RollinDD Central Command</h2><button className="gold-button" onClick={runCommand} disabled={loading || !canUseAdminActions}>{loading ? 'Running...' : 'Run Safe Actions'}</button></div>
         <textarea rows={12} value={command} onChange={(e) => setCommand(e.target.value)} />
-        <p className="helper">The command result will tell you completed actions, risk notes, and exact next steps.</p>
+        <p className="helper">Add a Theme instruction line to change the look, or a Domain line to store a new address. The command result will tell you completed actions, risk notes, and exact next steps.</p>
       </section>
       {(result || rawResult) && (
         <section className="command-panel">
