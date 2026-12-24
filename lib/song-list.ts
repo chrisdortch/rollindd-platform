@@ -151,7 +151,7 @@ export function parseSongList(text: string, { allowHeader = false } = {}) {
 /** The same title always gives the same id and different titles never share one, so two saves at once can't mix up songs. */
 function newId(title: string, taken: Set<string>) {
   const key = titleKey(title);
-  const mark = createHash('sha256').update(key).digest('hex').slice(0, 8);
+  const mark = createHash('sha256').update(key).digest('hex').slice(0, 32);
   const base = `${key.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'song'}-${mark}`;
   let id = base;
   for (let n = 2; taken.has(id); n += 1) id = `${base}-${n}`;

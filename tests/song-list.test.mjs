@@ -105,7 +105,7 @@ test('only the songs in the list are marked for saving', () => {
   const merged = mergeSongs(current, parseSongList('Song: Two\nWords:\nla\nSong: Three').songs);
   assert.equal(merged.changedIds.length, 2);
   assert.equal(merged.changedIds[0], 'two');
-  assert.match(merged.changedIds[1], /^three-[0-9a-f]{8}$/);
+  assert.match(merged.changedIds[1], /^three-[0-9a-f]{32}$/);
 });
 
 test('words can never take a song off, and a length of nothing is refused', () => {
@@ -123,6 +123,7 @@ test('private addresses are told apart from public ones', () => {
 test('near-same titles saved at the same time get different ids, and the same title gets the same one', () => {
   const id = (title) => mergeSongs(current, parseSongList(`Song: ${title}`).songs).tracks.at(-1).id;
   assert.notEqual(id('New Song'), id('New-Song'));
+  assert.notEqual(id("new!??-_???song"), id("new?-._!..?song"));
   assert.equal(id('New Song'), id('new  song'));
 });
 
