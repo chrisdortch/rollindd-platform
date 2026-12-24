@@ -102,15 +102,38 @@ function collectTracksFromAnyJson(value: unknown, out: Track[] = []): Track[] {
   return out;
 }
 
+// This runs on the server for anyone who calls /api/fetch-suno, so only Suno may be fetched.
+export function isSunoUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && !url.port && !url.username && (url.hostname === 'suno.com' || url.hostname.endsWith('.suno.com'));
+  } catch {
+    return false;
+  }
+}
+
+/** Follows redirects by hand, so a Suno link can't lead the server to another address. */
+async function fetchFromSuno(startUrl: string, init: RequestInit) {
+  let url = startUrl;
+  for (let hop = 0; hop < 5; hop += 1) {
+    if (!isSunoUrl(url)) throw new Error('Suno link led to another site.');
+    const response = await fetch(url, { ...init, redirect: 'manual' });
+    const next = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
+    if (!next) return response;
+    url = new URL(next, url).href;
+  }
+  throw new Error('Too many redirects.');
+}
+
 export async function fetchSunoPlaylist(playlistUrl: string) {
   const result = {
     mode: 'failed' as 'public-parse' | 'failed',
     message: 'Public Suno metadata was not detected. Existing homepage data was left unchanged.',
     tracks: [] as Track[]
   };
-  if (!playlistUrl || !/^https?:\/\//.test(playlistUrl)) return result;
+  if (!isSunoUrl(playlistUrl)) return { ...result, message: 'Use a public https://suno.com playlist link. Existing homepage data was left unchanged.' };
   try {
-    const response = await fetch(playlistUrl, {
+    const response = await fetchFromSuno(playlistUrl, {
       headers: {
         'user-agent': 'Mozilla/5.0 RollinDDPlaylistFetcher/0.1',
         accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
