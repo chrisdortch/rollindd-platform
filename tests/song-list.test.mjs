@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { isPublicAddress } from '../lib/public-address.ts';
+import { isPublicAddress, publicLookup } from '../lib/public-address.ts';
 import { mergeSongs, parseSongList, withoutSongs } from '../lib/song-list.ts';
 
 const A = '5ee44892-74e9-4df9-af0f-84423051331c';
@@ -20,7 +20,7 @@ test('reads every field, and words can hold colons and blank lines', () => {
 });
 
 test('says what is wrong instead of saving part of it', () => {
-  for (const bad of ['', 'Song:', 'Song: X\nLink: https://suno.com/playlist/1', `Song: X\nLink: https://suno.com.evil.com/song/${B}`, 'Song: X\nLength: 97', 'Song: X\nstray line', 'Title: X\nSong: Y', 'Song: X\nWords:\nla\nMP3: https://a.com/x.mp3', 'Song: X\nWords:\nla\n2. Song: Y', 'Song: X\nSong: x', `Song: X\nLink: https://suno.com/song/${B}\nSong: Y\nLink: https://suno.com/song/${B}`, 'Song: X\nRemove: maybe']) {
+  for (const bad of ['', 'Song:', 'Song: X\nLink: https://suno.com/playlist/1', `Song: X\nLink: https://suno.com.evil.com/song/${B}`, `Song: X\nLink: https://:pw@suno.com/song/${B}`, 'Song: X\nLength: 97', 'Song: X\nstray line', 'Title: X\nSong: Y', 'Song: X\nWords:\nla\nMP3: https://a.com/x.mp3', 'Song: X\nWords:\nla\n2. Song: Y', 'Song: X\nSong: x', `Song: X\nLink: https://suno.com/song/${B}\nSong: Y\nLink: https://suno.com/song/${B}`, 'Song: X\nRemove: maybe']) {
     assert.ok(parseSongList(bad).problems.length, bad);
   }
 });
@@ -103,15 +103,39 @@ test('stops when it is unclear which song is meant', () => {
 
 test('only the songs in the list are marked for saving', () => {
   const merged = mergeSongs(current, parseSongList('Song: Two\nWords:\nla\nSong: Three').songs);
-  assert.deepEqual(merged.changedIds, ['two', 'three']);
+  assert.equal(merged.changedIds.length, 2);
+  assert.equal(merged.changedIds[0], 'two');
+  assert.match(merged.changedIds[1], /^three-[0-9a-f]{8}$/);
 });
 
 test('words can never take a song off, and a length of nothing is refused', () => {
   assert.equal(parseSongList('Song: Home\nWords:\nI sing\nSong: Goodbye\nRemove: yes').problems.length, 1);
+  assert.equal(parseSongList('Song: Home\nWords:\nSong: Goodbye\nRemove: yes').problems.length, 1);
+  assert.deepEqual(parseSongList('Song: Goodbye\nRemove: yes\nSong: Home\nWords:\nla').problems, []);
   assert.equal(parseSongList('Song: Home\nLength: 0:00').problems.length, 1);
 });
 
 test('private addresses are told apart from public ones', () => {
-  for (const address of ['127.0.0.1', '10.1.2.3', '169.254.169.254', '172.20.0.1', '192.168.1.1', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '64:ff9b::7f00:1', '2002:7f00:1::', '2001:0:1::']) assert.equal(isPublicAddress(address), false, address);
+  for (const address of ['127.0.0.1', '10.1.2.3', '169.254.169.254', '172.20.0.1', '192.168.1.1', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '64:ff9b::7f00:1', '2002:7f00:1::', '2001:0:1::', '2001:db8::1', '192.0.2.1', '203.0.113.9']) assert.equal(isPublicAddress(address), false, address);
   for (const address of ['8.8.8.8', '172.32.0.1', '2606:4700::1111', '2001:4860:4860::8888']) assert.equal(isPublicAddress(address), true, address);
+});
+
+test('near-same titles saved at the same time get different ids, and the same title gets the same one', () => {
+  const id = (title) => mergeSongs(current, parseSongList(`Song: ${title}`).songs).tracks.at(-1).id;
+  assert.notEqual(id('New Song'), id('New-Song'));
+  assert.equal(id('New Song'), id('new  song'));
+});
+
+test('of two songs with one title, the link picks the right one', () => {
+  const site = [
+    { id: 'h1', title: 'Home', coverImageUrl: '', lyrics: 'one', sortOrder: 1, sourceUrl: `https://suno.com/song/${A}` },
+    { id: 'h2', title: 'Home', coverImageUrl: '', lyrics: 'two', sortOrder: 2, sourceUrl: `https://suno.com/song/${B}` }
+  ];
+  const merged = mergeSongs(site, parseSongList(`Song: Home\nLink: https://suno.com/song/${B}\nWords:\nnew`).songs);
+  assert.deepEqual([merged.problems, merged.changedIds, merged.tracks[0].lyrics], [[], ['h2'], 'one']);
+});
+
+test('a name that leads to a private address is refused when connecting', async () => {
+  const error = await new Promise((done) => publicLookup('localhost', { all: true }, done));
+  assert.match(String(error), /not public/);
 });

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Track } from './types';
 
 /*
@@ -30,7 +31,7 @@ function parseSunoSong(value: string) {
   try {
     const url = new URL(value);
     const id = url.pathname.match(/^\/song\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
-    if (url.protocol !== 'https:' || !/^(www\.)?suno\.com$/i.test(url.hostname) || !id) return undefined;
+    if (url.protocol !== 'https:' || url.username || url.password || url.port || !/^(www\.)?suno\.com$/i.test(url.hostname) || !id) return undefined;
     return { sunoId: id, sunoUrl: `https://suno.com/song/${id}` };
   } catch {
     return undefined;
@@ -81,6 +82,7 @@ export function parseSongList(text: string, { allowHeader = false } = {}) {
   const problems: string[] = [];
   let song: SongEntry | undefined;
   let words: string[] | undefined;
+  let hasWords = false;
 
   const finish = () => {
     if (song && words) {
@@ -112,7 +114,10 @@ export function parseSongList(text: string, { allowHeader = false } = {}) {
     const field = line.match(/^\s*(link|mp3|length|remove|words)\s*:\s*(.*)$/i);
     const name = field?.[1].toLowerCase();
     const value = field?.[2].trim() || '';
-    if (name === 'words') words = value ? [value] : [];
+    if (name === 'words') {
+      words = value ? [value] : [];
+      hasWords = true;
+    }
     else if (name === 'link' && value) {
       const link = parseSunoSong(value);
       if (link) Object.assign(song, link);
@@ -126,7 +131,7 @@ export function parseSongList(text: string, { allowHeader = false } = {}) {
       if (song.durationSeconds === undefined) problems.push(`${song.title}: write the length like 1:37.`);
     } else if (name === 'remove' && value) {
       // Otherwise a "Song:" line inside someone's words could take a real song off the site.
-      if (songs.some((other) => other.words)) problems.push(`${song.title}: put the songs to take off first, above any words.`);
+      if (hasWords) problems.push(`${song.title}: put the songs to take off first, above any words.`);
       else if (/^yes$/i.test(value)) song.remove = true;
       else problems.push(`${song.title}: to take it off the site, write "Remove: yes".`);
     } else if (!name && line.trim()) {
@@ -143,8 +148,11 @@ export function parseSongList(text: string, { allowHeader = false } = {}) {
   return { songs, problems };
 }
 
+/** The same title always gives the same id and different titles never share one, so two saves at once can't mix up songs. */
 function newId(title: string, taken: Set<string>) {
-  const base = titleKey(title).replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'song';
+  const key = titleKey(title);
+  const mark = createHash('sha256').update(key).digest('hex').slice(0, 8);
+  const base = `${key.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'song'}-${mark}`;
   let id = base;
   for (let n = 2; taken.has(id); n += 1) id = `${base}-${n}`;
   return id;
@@ -193,7 +201,8 @@ export function mergeSongs(current: Track[], songs: SongEntry[]) {
     }
 
     if (match) {
-      if (sameTitle.some((track) => track !== match)) {
+      // Renaming a song to a title that another song has is almost always a wrong link.
+      if (!sameTitle.includes(match) && sameTitle.length) {
         problems.push(`The link for "${song.title}" belongs to "${match.title}", and another song is already called "${song.title}". Check the title and the link.`);
         continue;
       }
@@ -229,6 +238,7 @@ export function mergeSongs(current: Track[], songs: SongEntry[]) {
       mediaStatus: !song.mp3Url ? 'missing_audio' : song.words ? 'complete' : 'missing_lyrics'
     });
     changedIds.push(id);
+    if (sameTitle.length) notes.push(`There is now more than one song called "${song.title}", because the links differ.`);
     added += 1;
   }
 
