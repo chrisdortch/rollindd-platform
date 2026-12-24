@@ -65,7 +65,7 @@ export function parseCentralCommand(text: string) {
 function isSunoPage(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.port && !url.username && isSunoHost(url.hostname);
+    return url.protocol === 'https:' && !url.port && !url.username && !url.password && isSunoHost(url.hostname);
   } catch {
     return false;
   }
@@ -96,6 +96,7 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
   const { tracks } = merged;
   problems.push(...merged.problems);
   if (playlistUrl && !isSunoPage(playlistUrl)) problems.push('The Suno playlist line needs a link that starts with https://suno.com/.');
+  if (domain && !/^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(domain)) problems.push('The Domain line needs only a name like rollindd.com.');
   if (existing && !songs.length && !themePrompt && !domain && (!playlistUrl || playlistUrl === existing.sunoPlaylistUrl) && siteTitle === existing.title) {
     problems.push('This command changes nothing. Add songs, a Theme line, a Domain line or a new Suno playlist link.');
   }
@@ -159,11 +160,11 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
 
   if (databaseConfigured) {
     try {
-      resultSite = await saveSiteWithTracks(site, merged.removedIds);
+      resultSite = await saveSiteWithTracks(site, merged.removedIds, existing ? merged.changedIds : undefined);
       persistence = 'database';
       status = 'completed';
       completed.push('Saved site and track records to Postgres.');
-            nextSteps.push(`Review the persisted site at /sites/${resultSite.slug}.`);
+      nextSteps.push(`Review the persisted site at /sites/${resultSite.slug}.`);
       if (domain) {
         riskNotes.push(`Stored ${domain} as the desired primary domain only; Vercel domain assignment still requires approval.`);
       }

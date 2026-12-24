@@ -259,8 +259,11 @@ export async function getSiteByHostFromDatabase(host: string) {
   return toSite(site, await getTracksForSite(site.id));
 }
 
-/** Saves the songs given. Songs left out stay in the database; only removedIds are deleted. */
-export async function saveSiteWithTracks(site: Site, removedIds: string[] = []) {
+/**
+ * Saves the site and the songs in changedIds, or every song when changedIds is left out.
+ * All other songs stay untouched in the database, so two saves at once can't undo each other. Only removedIds are deleted.
+ */
+export async function saveSiteWithTracks(site: Site, removedIds: string[] = [], changedIds?: string[]) {
   const siteResult = await sql<SiteRow>`
     insert into sites (
       slug,
@@ -299,6 +302,7 @@ export async function saveSiteWithTracks(site: Site, removedIds: string[] = []) 
   const savedSite = siteResult.rows[0];
 
   for (const track of site.tracks) {
+    if (changedIds && !changedIds.includes(track.id)) continue;
     const existing = await sql<{ id: string }>`
       select id
       from tracks

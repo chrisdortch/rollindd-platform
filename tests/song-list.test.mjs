@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { isPublicAddress } from '../lib/public-address.ts';
 import { mergeSongs, parseSongList, withoutSongs } from '../lib/song-list.ts';
 
 const A = '5ee44892-74e9-4df9-af0f-84423051331c';
@@ -75,4 +76,42 @@ test('curly quotes and a link added later do not make a second copy', () => {
   tracks = mergeSongs(tracks, parseSongList(`Song: Don\u2019t Stop\nLink: https://suno.com/song/${B}`).songs).tracks;
   tracks = mergeSongs(tracks, parseSongList(`Song: New name\nLink: https://suno.com/song/${B}`).songs).tracks;
   assert.deepEqual(tracks.map((t) => t.title), ['New name']);
+});
+
+test('a new song never takes the id of one removed in the same list', () => {
+  const site = [{ id: 'old-song', title: 'Old Song', coverImageUrl: '', lyrics: '', sortOrder: 1 }];
+  const merged = mergeSongs(site, parseSongList('Song: Old Song\nRemove: yes\nSong: Old-Song\nWords:\nnew').songs);
+  assert.deepEqual(merged.problems, []);
+  assert.deepEqual(merged.removedIds, ['old-song']);
+  assert.ok(!merged.removedIds.includes(merged.tracks[0].id));
+  const linked = [{ id: B, title: 'Linked', coverImageUrl: '', lyrics: '', sortOrder: 1 }];
+  assert.equal(mergeSongs(linked, parseSongList(`Song: Linked\nRemove: yes\nSong: Fresh\nLink: https://suno.com/song/${B}`).songs).problems.length, 1);
+});
+
+test('stops when it is unclear which song is meant', () => {
+  const site = [
+    { id: 'h1', title: 'Home', coverImageUrl: '', lyrics: 'one', sortOrder: 1 },
+    { id: 'h2', title: 'Home', coverImageUrl: '', lyrics: 'two', sortOrder: 2 },
+    { id: A, title: 'North', coverImageUrl: '', lyrics: 'n', sortOrder: 3 },
+    { id: B, title: 'South', coverImageUrl: '', lyrics: 's', sortOrder: 4 }
+  ];
+  for (const list of ['Song: Home\nRemove: yes', 'Song: Home\nWords:\nnew', `Song: North\nLink: https://suno.com/song/${B}\nWords:\nnew`, `Song: South\nWords:\nx\nSong: Moved\nLink: https://suno.com/song/${B}`]) {
+    const merged = mergeSongs(site, parseSongList(list).songs);
+    assert.equal(merged.problems.length, 1, list);
+  }
+});
+
+test('only the songs in the list are marked for saving', () => {
+  const merged = mergeSongs(current, parseSongList('Song: Two\nWords:\nla\nSong: Three').songs);
+  assert.deepEqual(merged.changedIds, ['two', 'three']);
+});
+
+test('words can never take a song off, and a length of nothing is refused', () => {
+  assert.equal(parseSongList('Song: Home\nWords:\nI sing\nSong: Goodbye\nRemove: yes').problems.length, 1);
+  assert.equal(parseSongList('Song: Home\nLength: 0:00').problems.length, 1);
+});
+
+test('private addresses are told apart from public ones', () => {
+  for (const address of ['127.0.0.1', '10.1.2.3', '169.254.169.254', '172.20.0.1', '192.168.1.1', '100.64.0.1', '0.0.0.0', '224.0.0.1', '::1', '::', 'fe80::1', 'fd00::1', '::ffff:127.0.0.1', '64:ff9b::7f00:1', '2002:7f00:1::', '2001:0:1::']) assert.equal(isPublicAddress(address), false, address);
+  for (const address of ['8.8.8.8', '172.32.0.1', '2606:4700::1111', '2001:4860:4860::8888']) assert.equal(isPublicAddress(address), true, address);
 });

@@ -283,7 +283,7 @@ export function AdminCommand() {
             <p className="lede">
               {statusLoading
                 ? 'Confirming the RollinDD admin session.'
-                : 'Unlock Central Command to fetch, save, and publish productions.'}
+                : 'Unlock Central Command to save and publish productions.'}
             </p>
           </div>
           <div className="admin-gate-form">
@@ -368,7 +368,7 @@ export function AdminCommand() {
             <button className="gold-button" onClick={saveSongs} disabled={loading || !songList.trim() || !canUseAdminActions}>{loading ? 'Saving...' : 'Save songs'}</button>
           </div>
           <textarea id="song-list" rows={9} value={songList} onChange={(event) => setSongList(event.target.value)} placeholder={songListExample} />
-          <p className="helper">Only the Song line is required, and the words go last. Songs already on the site are updated and new ones are added. To take one off, write its Song line with &quot;Remove: yes&quot; under it. Suno doesn&apos;t allow apps to read its pages, so download the song there and link to your own copy of the MP3.</p>
+          <p className="helper">Only the Song line is required, and the words go last. Songs already on the site are updated and new ones are added. To take one off, put its Song line at the top with &quot;Remove: yes&quot; under it. Suno doesn&apos;t allow apps to read its pages, so download the song there and link to your own copy of the MP3.</p>
         </section>
         <section className="command-panel">
           <div className="kicker">Settings</div>

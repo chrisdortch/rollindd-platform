@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { leadsToPublicAddress } from './public-address';
 import { sampleTracks } from './sample-data';
 import { isPublicFileUrl } from './song-list';
 
@@ -8,7 +9,7 @@ async function fetchFile(startUrl: string) {
   let url = startUrl;
   try {
     for (let hop = 0; hop < 5; hop += 1) {
-      if (!isPublicFileUrl(url)) break;
+      if (!isPublicFileUrl(url) || !(await leadsToPublicAddress(new URL(url).hostname))) break;
       const response = await fetch(url, { redirect: 'manual' });
       const next = response.status >= 300 && response.status < 400 ? response.headers.get('location') : null;
       if (!next) return response;

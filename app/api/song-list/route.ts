@@ -30,7 +30,12 @@ export async function POST(request: NextRequest) {
     const merged = mergeSongs(existing ? existing.tracks : sampleSite.tracks, songs);
     if (merged.problems.length) return nothingSaved(merged.problems);
 
-    const site = await saveSiteWithTracks({ ...(existing || sampleSite), tracks: merged.tracks }, merged.removedIds);
+    // A site that isn't in the database yet needs all of its songs written once.
+    const site = await saveSiteWithTracks(
+      { ...(existing || sampleSite), tracks: merged.tracks },
+      merged.removedIds,
+      existing ? merged.changedIds : undefined
+    );
     const silent = site.tracks.filter((track) => !track.mp3Url).map((track) => track.title);
 
     return NextResponse.json({

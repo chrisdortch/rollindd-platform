@@ -65,7 +65,7 @@ function mp3Problem(value: string) {
 
 function parseLength(value: string) {
   const parts = value.trim().match(/^(\d{1,3}):([0-5]\d)$/);
-  return parts ? Number(parts[1]) * 60 + Number(parts[2]) : undefined;
+  return parts ? Number(parts[1]) * 60 + Number(parts[2]) || undefined : undefined;
 }
 
 /** The part of a Central Command text above the first "Song:" line. */
@@ -125,7 +125,9 @@ export function parseSongList(text: string, { allowHeader = false } = {}) {
       song.durationSeconds = parseLength(value);
       if (song.durationSeconds === undefined) problems.push(`${song.title}: write the length like 1:37.`);
     } else if (name === 'remove' && value) {
-      if (/^yes$/i.test(value)) song.remove = true;
+      // Otherwise a "Song:" line inside someone's words could take a real song off the site.
+      if (songs.some((other) => other.words)) problems.push(`${song.title}: put the songs to take off first, above any words.`);
+      else if (/^yes$/i.test(value)) song.remove = true;
       else problems.push(`${song.title}: to take it off the site, write "Remove: yes".`);
     } else if (!name && line.trim()) {
       problems.push(`${song.title}: "${line.trim().slice(0, 60)}" isn't a Link, MP3, Length or Words line.`);
@@ -150,21 +152,34 @@ function newId(title: string, taken: Set<string>) {
 
 /**
  * Adds new songs, updates matching ones and removes only those marked "Remove: yes".
- * Songs that aren't in the list stay as they are.
+ * Songs that aren't in the list stay as they are. changedIds are the only songs that need saving.
  */
 export function mergeSongs(current: Track[], songs: SongEntry[]) {
   let tracks = current.map((track) => ({ ...track }));
   const removedIds: string[] = [];
+  const changedIds: string[] = [];
   const notes: string[] = [];
   const problems: string[] = [];
   let added = 0;
   let updated = 0;
 
   for (const song of songs) {
+    const sameTitle = tracks.filter((track) => titleKey(track.title) === titleKey(song.title));
+    const byLink = song.sunoId ? tracks.filter((track) => track.id === song.sunoId || track.sourceUrl === song.sunoUrl) : [];
     // A title only matches when the link doesn't point to another song.
-    const match = tracks.find((track) => song.sunoId && (track.id === song.sunoId || track.sourceUrl === song.sunoUrl))
-      || tracks.find((track) => titleKey(track.title) === titleKey(song.title)
-        && (!song.sunoUrl || !track.sourceUrl || track.sourceUrl === song.sunoUrl));
+    const matches = byLink.length ? byLink : sameTitle.filter((track) => !song.sunoUrl || !track.sourceUrl);
+    const match = matches[0];
+
+    if (matches.length > 1) {
+      problems.push(byLink.length
+        ? `The link for "${song.title}" belongs to more than one song on the site, so nothing shows which one you mean.`
+        : `More than one song on the site is called "${song.title}". Add its Link line, so the right one changes.`);
+      continue;
+    }
+    if (match && changedIds.includes(match.id)) {
+      problems.push(`"${song.title}" and another song in the list both point to "${match.title}".`);
+      continue;
+    }
 
     if (song.remove) {
       if (match && titleKey(match.title) === titleKey(song.title)) {
@@ -178,6 +193,10 @@ export function mergeSongs(current: Track[], songs: SongEntry[]) {
     }
 
     if (match) {
+      if (sameTitle.some((track) => track !== match)) {
+        problems.push(`The link for "${song.title}" belongs to "${match.title}", and another song is already called "${song.title}". Check the title and the link.`);
+        continue;
+      }
       if (match.title !== song.title) notes.push(`"${match.title}" is now called "${song.title}".`);
       match.title = song.title;
       if (song.words) match.lyrics = song.words;
@@ -185,12 +204,19 @@ export function mergeSongs(current: Track[], songs: SongEntry[]) {
       if (song.durationSeconds) match.durationSeconds = song.durationSeconds;
       if (song.mp3Url) Object.assign(match, { audioUrl: song.mp3Url, mp3Url: song.mp3Url, downloadable: true });
       match.mediaStatus = !match.audioUrl && !match.videoUrl ? 'missing_audio' : match.lyrics ? 'complete' : 'missing_lyrics';
+      changedIds.push(match.id);
       updated += 1;
       continue;
     }
 
+    if (song.sunoId && removedIds.includes(song.sunoId)) {
+      problems.push(`"${song.title}" has the link of a song this list removes. Remove that song first, save, then add this one.`);
+      continue;
+    }
+    // Ids of removed songs stay taken, or saving would delete the new song along with the old one.
+    const id = song.sunoId || newId(song.title, new Set([...current, ...tracks].map((track) => track.id)));
     tracks.push({
-      id: song.sunoId || newId(song.title, new Set(tracks.map((track) => track.id))),
+      id,
       title: song.title,
       coverImageUrl: '',
       audioUrl: song.mp3Url,
@@ -202,9 +228,10 @@ export function mergeSongs(current: Track[], songs: SongEntry[]) {
       sourceUrl: song.sunoUrl,
       mediaStatus: !song.mp3Url ? 'missing_audio' : song.words ? 'complete' : 'missing_lyrics'
     });
+    changedIds.push(id);
     added += 1;
   }
 
   const summary = [`${added} added, ${updated} updated, ${removedIds.length} removed.`, ...notes];
-  return { tracks, removedIds, added, updated, problems, summary };
+  return { tracks, removedIds, changedIds, added, updated, problems, summary };
 }
