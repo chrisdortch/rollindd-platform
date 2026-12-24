@@ -26,7 +26,7 @@ Check:
 - Tapping a track opens full-screen player.
 - `/admin` opens Central Command.
 - `/api/health` returns `ok: true`.
-- Fetch button returns a result without private Suno credentials.
+- Save songs adds or updates the pasted songs and leaves the others as they are.
 
 ## Step 3 - Protect admin writes
 

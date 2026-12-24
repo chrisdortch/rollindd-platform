@@ -1,8 +1,8 @@
 import type { CentralCommandResult, Site } from './types';
 import { sampleSite } from './sample-data';
-import { fetchSunoPlaylist } from './suno';
+import { mergeSongs, parseSongList, withoutSongs } from './song-list';
 import { analyzeLyrics, generateThemeFromLyrics } from './theme';
-import { isDatabaseConfigured, recordCommandRun, saveSiteWithTracks } from './persistence';
+import { getSiteBySlugFromDatabase, isDatabaseConfigured, recordCommandRun, saveSiteWithTracks } from './persistence';
 
 function slugify(value: string) {
   const slug = value
@@ -32,7 +32,8 @@ function valueFor(raw: string, label: string) {
   return '';
 }
 
-export function parseCentralCommand(raw: string) {
+export function parseCentralCommand(text: string) {
+  const raw = withoutSongs(text);
   const lines = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const commandLine = (lines[0] || '').toUpperCase();
 
@@ -71,23 +72,27 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
   const domain = values.domain || '';
   const siteTitle = values.site_name || values.site || sampleSite.title;
   const slug = slugify(siteTitle || domain || sampleSite.slug);
-  const fetched = await fetchSunoPlaylist(playlistUrl);
-  const tracks = fetched.tracks;
+  const { songs, problems } = /^\s*song\s*:/im.test(raw) ? parseSongList(raw) : { songs: [], problems: [] };
+  let existing: Site | undefined;
+  if (databaseConfigured) {
+    try {
+      existing = await getSiteBySlugFromDatabase(slug);
+    } catch {
+      // Saving without the current songs would drop them, so stop here.
+      problems.push("The saved songs couldn't be read just now. Try again in a minute.");
+    }
+  }
+  const base = existing || (slug === sampleSite.slug ? sampleSite : undefined);
+  const { tracks, added, updated } = mergeSongs(base?.tracks || [], songs);
 
-  if (!tracks.length) {
-    const riskNotes = [
-      fetched.message,
-      'No demo playlist data was saved, so the existing homepage remains unchanged.',
-      'Try the Suno playlist URL again, then run Central Command only after Fetch reports parsed tracks.'
-    ];
-
+  if (problems.length || !tracks.length) {
     return {
       status: 'needs_user_action',
       persistence: 'demo-fallback',
-      parsed: { ...parsed, sunoFetchMode: fetched.mode, sunoFetchMessage: fetched.message },
-      completed: ['Parsed Central Command.', `Suno fetch did not return production records for ${playlistUrl || 'the provided URL'}.`],
-      nextSteps: ['Use the Fetch button first and confirm it reports parsed tracks before saving.'],
-      riskNotes
+      parsed,
+      completed: ['Parsed Central Command.'],
+      nextSteps: problems.length ? problems : ['Add at least one song under the command, starting with a line like "Song: its title".'],
+      riskNotes: ['Nothing was saved, so the homepage is unchanged.']
     };
   }
 
@@ -97,23 +102,24 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
   const site: Site = {
     ...sampleSite,
     id: `preview-${slug}`,
+    status: 'preview' as const,
+    ...existing,
     slug,
     title: siteTitle,
-    sunoPlaylistUrl: playlistUrl || sampleSite.sunoPlaylistUrl,
-    primaryDomain: domain || undefined,
-    fallbackSubdomain: `${slug}.rollindd.com`,
+    sunoPlaylistUrl: playlistUrl || existing?.sunoPlaylistUrl || (slug === sampleSite.slug ? sampleSite.sunoPlaylistUrl : undefined),
+    primaryDomain: domain || existing?.primaryDomain,
+    fallbackSubdomain: existing?.fallbackSubdomain || `${slug}.rollindd.com`,
     theme,
     tagline: theme.hero.subheadline,
-    tracks,
-    status: 'preview' as const
+    tracks
   };
 
   const completed = [
     'Parsed Central Command.',
-    `Fetched playlist data in ${fetched.mode} mode.`,
+    `${added} songs added, ${updated} updated, none removed.`,
     'Generated theme from lyric corpus and theme prompt.',
     `Built lyric search input from ${tracks.length} tracks.`,
-    'Prepared site configuration in preview mode.',
+    `Prepared site configuration in ${site.status} mode.`,
     'Confirmed artist names are hidden by default.'
   ];
 
@@ -126,7 +132,7 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
   ];
 
   const riskNotes = [
-    'Suno media fetching is adapter-based because public playlist data may not always expose MP3, video, or lyrics consistently.',
+    "The app doesn't read Suno pages, because Suno's terms don't allow it. Songs come from the list you paste.",
     'Download All MP3s should remain capability-checked until rights and file availability are confirmed.',
     'This command does not touch any non-RollinDD Vercel project or GitHub repository.',
     'No DNS, domain assignment, purchases, or downloadable media hosting actions were performed.'
@@ -141,8 +147,7 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
       persistence = 'database';
       status = 'completed';
       completed.push('Saved site and track records to Postgres.');
-      completed.push('Replaced stale track records with the latest fetched playlist data.');
-      nextSteps.push(`Review the persisted site at /sites/${resultSite.slug}.`);
+            nextSteps.push(`Review the persisted site at /sites/${resultSite.slug}.`);
       if (domain) {
         riskNotes.push(`Stored ${domain} as the desired primary domain only; Vercel domain assignment still requires approval.`);
       }
@@ -161,7 +166,7 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
       await recordCommandRun({
         commandType: parsed.action,
         rawCommandText: raw,
-        parsed: { ...parsed, lyricAnalysis: analysis, sunoFetchMode: fetched.mode },
+        parsed: { ...parsed, lyricAnalysis: analysis },
         status,
         siteId: persistence === 'database' ? resultSite.id : undefined,
         riskNotes,
@@ -177,7 +182,7 @@ export async function runCentralCommand(raw: string): Promise<CentralCommandResu
   return {
     status,
     persistence,
-    parsed: { ...parsed, lyricAnalysis: analysis, sunoFetchMode: fetched.mode, sunoFetchMessage: fetched.message },
+    parsed: { ...parsed, lyricAnalysis: analysis },
     completed,
     nextSteps,
     riskNotes,

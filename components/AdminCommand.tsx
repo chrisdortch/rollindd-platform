@@ -19,6 +19,13 @@ Download all MP3s: capability_check
 Budget mode: lowest cost
 Autonomy: safe_max`;
 
+const songListExample = `Song: Its title
+Link: https://suno.com/song/...
+MP3: https://your-site.com/song.mp3
+Length: 1:37
+Words:
+The words, on as many lines as you like`;
+
 type PlatformStatus = {
   mode: string;
   database: {
@@ -79,7 +86,7 @@ type SessionStatus = {
 
 export function AdminCommand() {
   const [command, setCommand] = useState(defaultCommand);
-  const [url, setUrl] = useState(defaultPlaylistUrl);
+  const [songList, setSongList] = useState('');
   const [result, setResult] = useState<CommandResult | null>(null);
   const [schemaResult, setSchemaResult] = useState<SchemaResult | null>(null);
   const [rawResult, setRawResult] = useState('');
@@ -244,17 +251,13 @@ export function AdminCommand() {
     }
   }
 
-  async function fetchPlaylist() {
+  async function saveSongs() {
     setLoading(true);
     try {
-      const response = await fetch('/api/fetch-suno', {
+      const response = await fetch('/api/song-list', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          playlistUrl: url,
-          themePrompt: 'fearlessness, love, wisdom, patience, collaboration, competition, luminous cinematic resilience',
-          save: true
-        })
+        body: JSON.stringify({ songList })
       });
       const json = await response.json();
       setResult(json);
@@ -320,7 +323,7 @@ export function AdminCommand() {
         <div className="hero-content">
           <div className="kicker">Central Command</div>
           <h1>Build the site from vision.</h1>
-          <p className="lede">Paste a RollinDD command, or paste a Suno playlist and press Fetch. This starter runs safely in preview/demo mode until GitHub, Vercel, database, and storage are connected.</p>
+          <p className="lede">Paste a RollinDD command, or type in your songs and press Save songs. This starter runs safely in preview/demo mode until GitHub, Vercel, database, and storage are connected.</p>
         </div>
       </section>
       <section className="command-panel">
@@ -359,18 +362,12 @@ export function AdminCommand() {
       </section>
       <div className="two-col">
         <section className="command-panel">
-          <div className="kicker">Suno Playlist URL</div>
-          <div className="input-row" style={{ marginTop: 10 }}>
-            <input value={url} onChange={(e) => setUrl(e.target.value)} />
-            <button className="gold-button" onClick={fetchPlaylist} disabled={loading}>Fetch</button>
+          <div className="section-row" style={{ marginTop: 0 }}>
+            <label className="kicker" htmlFor="song-list">Add or update songs</label>
+            <button className="gold-button" onClick={saveSongs} disabled={loading || !songList.trim() || !canUseAdminActions}>{loading ? 'Saving...' : 'Save songs'}</button>
           </div>
-          <p className="helper">Fetch reads the public Suno playlist and saves the parsed productions to the RollinDD homepage. If Suno parsing fails, existing homepage data is left unchanged.</p>
-          <div className="status-grid">
-            <div className="status-box">Cover Art<br/><strong>check</strong></div>
-            <div className="status-box">Video<br/><strong>if available</strong></div>
-            <div className="status-box">Audio<br/><strong>if available</strong></div>
-            <div className="status-box">Words<br/><strong>indexed</strong></div>
-          </div>
+          <textarea id="song-list" rows={9} value={songList} onChange={(event) => setSongList(event.target.value)} placeholder={songListExample} />
+          <p className="helper">Only the Song line is required. Songs already on the site are updated, new ones are added, and none are removed. Suno doesn&apos;t allow apps to read its pages, so download the song there and link to your own copy of the MP3.</p>
         </section>
         <section className="command-panel">
           <div className="kicker">Settings</div>

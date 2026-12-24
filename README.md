@@ -9,7 +9,7 @@ This starter includes:
 - Full-screen cinematic player with lyrics overlay.
 - Per-site lyric search with exact-match mode.
 - Admin Central Command screen.
-- Suno Fetch adapter with public-parse attempt and safe demo fallback.
+- Song list: the admin pastes songs in; songs are added or updated, never removed. Suno pages are not read.
 - Theme generation heuristics from lyric corpus.
 - Optional Neon/Vercel Postgres persistence for sites, tracks, domains, commands, and generated themes.
 - Admin write-action protection with `ROLLINDD_ADMIN_SECRET`.
@@ -72,7 +72,7 @@ Autonomy: safe_max
 
 ## Current limitations
 
-The Suno Fetch adapter is deliberately conservative. It attempts to parse public playlist metadata, then falls back to sample data. Do not rely on private account scraping. If Suno does not expose MP3/video/lyrics cleanly, use manual upload or Google Drive/R2 fallback.
+Suno's terms (User Conduct, in force September 3, 2026) don't allow bots or scraping, and songs may only be copied through Suno's own download button. So the app never reads Suno pages or plays Suno audio addresses. Paste songs in Central Command and link to your own MP3 copy; Suno links are kept only as links.
 
 ## Next implementation milestones
 
